@@ -1,0 +1,51 @@
+// Jenkinsfile.release - promote staging -> prod, KHONG build lai image
+pipeline {
+  agent any
+  options { disableConcurrentBuilds(); timestamps(); timeout(time: 20, unit: 'MINUTES') }
+  parameters {
+    string(name: 'RELEASE_TAG', defaultValue: '', description: 'Dang vX.Y.Z, da tao tag nay tren nhanh main')
+  }
+  environment {
+    REG         = 'asia-southeast1-docker.pkg.dev/project-d833ce9b-518c-4957-bad/boutique'
+    CONFIG_REPO = 'git@github.com:nhom8-nt548/nt548-manifest-repo.git'
+    UPSTREAM    = 'us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo'
+  }
+  stages {
+    stage('Check tag') {
+      steps { script { if (!(params.RELEASE_TAG ==~ /v\d+\.\d+\.\d+/)) { error 'RELEASE_TAG phai co dang vX.Y.Z' } } }
+    }
+    stage('Promote staging -> prod') {
+      steps {
+        withCredentials([sshUserPrivateKey(credentialsId: 'config-repo-ssh', keyFileVariable: 'KEY')]) {
+          sh '''
+            export GIT_SSH_COMMAND="ssh -i $KEY -o StrictHostKeyChecking=accept-new"
+            rm -rf cfg && git clone --depth 1 $CONFIG_REPO cfg && cd cfg
+            DONE=0
+            for s in frontend cartservice productcatalogservice currencyservice paymentservice \
+                     shippingservice emailservice checkoutservice recommendationservice adservice loadgenerator; do
+              N="$UPSTREAM/$s"
+              TAG=$(N="$N" yq '.images[] | select(.name == strenv(N)) | .newTag' overlays/staging/kustomization.yaml)
+              NEW=$(N="$N" yq '.images[] | select(.name == strenv(N)) | .newName' overlays/staging/kustomization.yaml)
+              case "$NEW" in "$REG/"*) ;; *) echo "$s: staging chua dung image cua nhom, bo qua"; continue;; esac
+              if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then echo "$s: khong co tag, bo qua"; continue; fi
+              gcloud artifacts docker tags add --quiet $REG/$s:$TAG $REG/$s:$RELEASE_TAG
+              (cd overlays/prod && kustomize edit set image $N=$REG/$s:$RELEASE_TAG)
+              DONE=$((DONE+1))
+            done
+            [ "$DONE" -gt 0 ] || { echo "Khong co service nao de release"; exit 1; }
+            git -c user.name=jenkins -c user.email=jenkins@nhom8.local commit -am "prod: release $RELEASE_TAG" || exit 0
+            git pull --rebase origin main
+            git push origin HEAD:main
+          '''
+        }
+      }
+    }
+  }
+  post {
+    failure {
+      withCredentials([string(credentialsId: 'discord-webhook', variable: 'HOOK')]) {
+        sh '''curl -s -H "Content-Type: application/json" -d "{\\"content\\": \\"Release that bai: $JOB_NAME #$BUILD_NUMBER ($RELEASE_TAG) $BUILD_URL\\"}" "$HOOK" || true'''
+      }
+    }
+  }
+}
