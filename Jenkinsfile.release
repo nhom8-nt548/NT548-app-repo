@@ -33,9 +33,10 @@ pipeline {
               DONE=$((DONE+1))
             done
             [ "$DONE" -gt 0 ] || { echo "Khong co service nao de release"; exit 1; }
-            git -c user.name=jenkins -c user.email=jenkins@nhom8.local commit -am "prod: release $RELEASE_TAG" || exit 0
-            git pull --rebase origin main
-            git push origin HEAD:main
+            git checkout -b promote/$RELEASE_TAG
+            git -c user.name=jenkins -c user.email=jenkins@nhom8.local commit -am "prod: release $RELEASE_TAG" || { echo "Prod da dung $RELEASE_TAG, khong co gi de promote"; exit 0; }
+            git push --force origin HEAD:refs/heads/promote/$RELEASE_TAG
+            echo "=== Mo PR (can nguoi duyet): https://github.com/nhom8-nt548/nt548-manifest-repo/compare/main...promote/$RELEASE_TAG?expand=1"
           '''
         }
       }
