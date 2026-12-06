@@ -1,8 +1,7 @@
 // Jenkinsfile – gốc NT548-app-repo
-// Lưu ý: 'ai-agent' tạm bỏ khỏi ALL vì src/ai-agent chưa có (Hoàng commit sau). Khi có thì thêm lại vào cuối danh sách.
 def ALL = ['frontend', 'cartservice', 'productcatalogservice', 'currencyservice', 'paymentservice',
            'shippingservice', 'emailservice', 'checkoutservice', 'recommendationservice',
-           'adservice', 'loadgenerator']
+           'adservice', 'loadgenerator', 'ai-agent']
 def GO_SVCS = ['frontend', 'productcatalogservice', 'shippingservice', 'checkoutservice']
 def SONAR_SKIP = ['cartservice', 'adservice'] // C# và Java cần scanner riêng
 def ctx(String s) { return s == 'cartservice' ? 'src/cartservice/src' : "src/${s}" }
@@ -46,7 +45,7 @@ pipeline {
             export GIT_SSH_COMMAND="ssh -i $KEY -o StrictHostKeyChecking=accept-new"
             rm -rf cfg-scan && git clone --depth 1 $CONFIG_REPO cfg-scan
             FILES=""
-            for d in overlays/staging overlays/prod platform/ai-agent; do
+            for d in overlays/staging overlays/prod platform/aiops; do
               [ -d cfg-scan/$d ] || continue
               n=$(echo $d | tr / -)
               kustomize build cfg-scan/$d > rendered-$n.yaml && FILES="$FILES -f rendered-$n.yaml"
@@ -172,7 +171,7 @@ pipeline {
             export GIT_SSH_COMMAND="ssh -i $KEY -o StrictHostKeyChecking=accept-new"
             rm -rf cfg && git clone --depth 1 $CONFIG_REPO cfg && cd cfg
             for s in $CHANGED; do
-              if [ "$s" = "ai-agent" ]; then D=platform/ai-agent; N=$s; else D=overlays/staging; N=$UPSTREAM/$s; fi
+              if [ "$s" = "ai-agent" ]; then D=platform/aiops; N=$s; else D=overlays/staging; N=$UPSTREAM/$s; fi
               (cd $D && kustomize edit set image $N=$REG/$s:$SHA)
             done
             git -c user.name=jenkins -c user.email=jenkins@nhom8.local commit -am "staging: $CHANGED -> $SHA" || exit 0
