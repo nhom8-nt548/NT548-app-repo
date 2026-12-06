@@ -12,10 +12,19 @@ from fastapi import BackgroundTasks, FastAPI, Request
 PROM = os.getenv("PROMETHEUS_URL", "http://kps-prometheus.monitoring.svc.cluster.local:9090")
 LOKI = os.getenv("LOKI_URL", "http://loki-gateway.monitoring.svc.cluster.local")
 TEMPO = os.getenv("TEMPO_URL", "http://tempo.monitoring.svc.cluster.local:3200")
-LLM_KEY = os.getenv("LLM_API_KEY", "")
+def _secret(name: str) -> str:
+    """Doc khoa tu file Secret duoc mount; neu khong co thi dung bien moi truong."""
+    try:
+        with open(f"/etc/ai-agent-secrets/{name}") as f:
+            return f.read().strip()
+    except OSError:
+        return os.getenv(name, "")
+
+
+LLM_KEY = _secret("LLM_API_KEY")
 LLM_URL = os.getenv("LLM_URL", "https://api.groq.com/openai/v1/chat/completions")
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
-SLACK = os.getenv("SLACK_WEBHOOK", "")
+SLACK = _secret("SLACK_WEBHOOK")
 WINDOW = int(os.getenv("WINDOW_MINUTES", "10"))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
